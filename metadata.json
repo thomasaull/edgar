@@ -1,0 +1,8 @@
+{
+  "uuid": "edgar@thomasaull.de",
+  "name": "Edgar",
+  "description": "Measure anything on your screen. Press Super+Shift+F: a crosshair follows the pointer, stops at the nearest edges and shows the width and height. The screen stays live while you measure. Drag a box around something and it shrinks to fit its content.\n\nClipboard: Enter copies the measured size to the clipboard, for example \"170, 60\". Edgar only writes to the clipboard and never reads it.",
+  "shell-version": ["51"],
+  "url": "https://github.com/thomasaull/edgar",
+  "settings-schema": "org.gnome.shell.extensions.edgar"
+}

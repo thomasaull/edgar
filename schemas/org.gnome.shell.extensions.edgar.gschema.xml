@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.edgar" path="/org/gnome/shell/extensions/edgar/">
+    <key name="toggle-measure" type="as">
+      <default><![CDATA[['<Super><Shift>f']]]></default>
+      <summary>Hotkey that opens and closes the measuring overlay</summary>
+    </key>
+    <key name="tolerance" type="s">
+      <choices>
+        <choice value="zero"/>
+        <choice value="low"/>
+        <choice value="medium"/>
+        <choice value="high"/>
+      </choices>
+      <default>'medium'</default>
+      <summary>Edge detection tolerance</summary>
+      <description>How much a pixel may differ and still belong to the same surface. Change it with + and − while measuring.</description>
+    </key>
+  </schema>
+</schemalist>

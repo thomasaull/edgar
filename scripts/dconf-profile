@@ -1,0 +1,3 @@
+# dconf profile for the nested dev Shell (see scripts/dev.sh).
+# dconf uses the database name in a D-Bus object path. Hyphens are not valid there.
+user-db:edgar_dev

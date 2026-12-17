@@ -1,0 +1,4 @@
+# Masks the document portal on the nested Shell's bus. See ../bus.conf.
+[D-BUS Service]
+Name=org.freedesktop.portal.Documents
+Exec=/bin/false
