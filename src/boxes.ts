@@ -169,7 +169,7 @@ export function addBoxLayer(overlay: St.Widget) {
     },
     /** Remove the last visible box, active or locked. An empty active box goes too. */
     removeLast(): void {
-      lock()
+      if (active?.empty) remove(active)
       const last = boxes.at(-1)
       if (last) remove(last)
     },

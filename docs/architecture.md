@@ -29,7 +29,7 @@ One `St.Widget` covers the whole stage, in `Main.layoutManager.uiGroup`. `Main.p
 - The shortcut works in the action modes `NORMAL`, `OVERVIEW` and `POPUP`, so it also works while a panel menu is open.
 - The overlay takes the grab in the action mode `SYSTEM_MODAL`, like the Shell's modal dialogs. In that mode, the Shell lets through only the shortcuts it allows everywhere: screenshots and screen recording, VT switching, the input source, brightness and "locate pointer". Print opens the Shell's screenshot tool over the overlay, so screenshots show the lines, labels and boxes. Shortcuts that open panel menus stay blocked; the `POPUP` mode would let them through.
 - Edgar's own shortcut is not allowed in `SYSTEM_MODAL`. To close with the shortcut, the overlay asks `global.display.get_keybinding_action` which action a key press would trigger.
-- Escape closes the overlay. So does any error while measuring, so that no one is ever stuck in the grab.
+- Escape closes the overlay. During a drag, it cancels only the drag. A held Escape repeats, and the repeats do nothing, so canceling a drag cannot close the overlay too. Any error while measuring also closes the overlay, so that no one is ever stuck in the grab.
 - The pointer is a "+" while the overlay is open: `set_cursor_type(Clutter.CursorType.CROSSHAIR)`, as in the Shell's screenshot UI.
 - Keys match keysyms, not key positions, so `+` and `-` work on every keyboard layout.
 - `disable()` must undo everything: the keybinding, actors, signal handlers, timeouts and the grab. Timers and animations belong to actors inside the overlay, so destroying the overlay stops them.
@@ -82,9 +82,9 @@ A drag with the primary button makes an area box. `fitToContent` shrinks the dra
 
 **The active box.** Enter copies the active box, which has a red label, and the tolerance keys change it if it was fitted. A new box is active until a primary click without a drag, Ctrl+Enter or a new box locks it (`lock()`), or Backspace removes it. Without this, a tolerance that suits the next measurement would also change the box, and Enter could not copy the crosshair while a box exists. The lock is a click, not a pointer move, because an accidental move would lock a box that does not fit yet, and a locked box cannot become active again. There is one tolerance: after the lock, the crosshair keeps the level of the box. A right click without a drag does nothing; it is reserved for the context menu (issue #8).
 
-**Click or drag.** A press and release that cover less than 6 logical px (`MIN_DRAG`) in both directions are a click, so a hand that moves a little does not draw a tiny box. The cost: boxes smaller than that in both directions cannot be drawn. Ctrl+Enter locks the box without the pointer, so it can never draw one.
+**Click or drag.** A press and release that cover less than 6 logical px (`MIN_DRAG`) in both directions are a click, so a hand that moves a little does not draw a tiny box. The cost: boxes smaller than that in both directions cannot be drawn. A press that went past the limit is no longer a click: if it ends back at its start, it neither draws nor locks a box. Ctrl+Enter locks the box without the pointer, so it can never draw one.
 
-**The active box follows the tolerance.** It keeps its dragged area. A tolerance change captures the area again and moves the box to the new fit. Locked boxes and boxes drawn without snapping stay put.
+**A fitted active box follows the tolerance.** It keeps its dragged area. A tolerance change captures the area again and moves the box to the new fit. Locked boxes and boxes drawn without snapping stay put.
 
 **Empty boxes.** If a tolerance finds no content in the area, also right after the drag, the box becomes empty. It fades out, and the crosshair ignores it, but a later tolerance can bring it back. Locking an empty box removes it. Dropping the box at once would be simpler, but Edgar keeps it so that stepping through tolerances (issue #2) does not lose the box.
 

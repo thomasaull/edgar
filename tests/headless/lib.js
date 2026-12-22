@@ -25,6 +25,7 @@ export const KEY = {
   shift: 42,
   v: 47,
   kpplus: 78,
+  kpenter: 96,
   print: 99,
   super: 125,
 }

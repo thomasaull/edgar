@@ -31,6 +31,24 @@ const clipboard = () =>
   new Promise((resolve) =>
     St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_, text) => resolve(text))
   )
+/** Run `action` and return the text that it copied, or null. */
+async function copiedBy(action) {
+  St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
+  await action()
+  const text = await clipboard()
+  return text === 'before' ? null : text
+}
+async function expectNoCopy(name, action) {
+  const text = await copiedBy(action)
+  log(name, text)
+  if (text !== null) throw Error(`${name}: copied ${text}`)
+}
+/** The box of a drag kept as drawn: it covers the physical pixels under both corners. */
+function drawn(mon, [x1, y1], [x2, y2]) {
+  const scale = mon.geometry_scale
+  const px = (v) => Math.floor(v * scale + 1e-4)
+  return [px(x1), px(y1), px(x2) - px(x1) + 1, px(y2) - px(y1) + 1].map((v) => v / scale)
+}
 const leftovers = () =>
   Main.layoutManager.uiGroup.get_children().filter((c) => c.name?.startsWith('edgar')).length
 
@@ -103,19 +121,18 @@ export default defineTest(async () => {
       .filter((c) => c instanceof St.Label)
   const boxLabels = () => labelActors().map((c) => c.text)
 
-  async function expectCopy(name, expected) {
-    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
-    await press(KEY.enter)
-    const text = await clipboard()
+  async function expectCopy(name, expected, enter = KEY.enter) {
+    const text = await copiedBy(() => press(enter))
     log(name, text)
     if (text !== expected) throw Error(`${name}: copied ${text}, expected ${expected}`)
     if (osdText() !== `Copied: ${expected}`) throw Error(`${name}: OSD ${osdText()}`)
   }
+  /** Without `release`, the button stays down. */
   async function dragBox(
     mon,
     [x1, y1],
     [x2, y2],
-    { shift = false, b = Clutter.BUTTON_PRIMARY } = {}
+    { shift = false, b = Clutter.BUTTON_PRIMARY, release = true } = {}
   ) {
     if (shift) key(KEY.shift, Clutter.KeyState.PRESSED)
     move(mon.x + x1, mon.y + y1)
@@ -126,7 +143,7 @@ export default defineTest(async () => {
       move(mon.x + x1 + ((x2 - x1) * i) / 5, mon.y + y1 + ((y2 - y1) * i) / 5)
       await delay(30)
     }
-    button(Clutter.ButtonState.RELEASED, b)
+    if (release) button(Clutter.ButtonState.RELEASED, b)
     await delay(50)
     if (shift) key(KEY.shift, Clutter.KeyState.RELEASED)
   }
@@ -269,9 +286,7 @@ export default defineTest(async () => {
     await expectBoxes('drag fits the text block', m, [[500, 400, 170, 60]])
     if (boxLabels().join() !== '170 × 60') throw Error(`box label: ${boxLabels()}`)
     await delay(150)
-    const boxLabel = layer()
-      .get_children()
-      .find((c) => c instanceof St.Label)
+    const [boxLabel] = labelActors()
     const [lw, lh] = boxLabel.get_transformed_size()
     if (
       Math.abs(boxLabel.x + lw / 2 - (m.x + 585)) > 1 ||
@@ -313,22 +328,16 @@ export default defineTest(async () => {
     await check('monitor 1: left of the box', m1, 450, 430, `500 × ${m1.height}`)
     await expectCopy('monitor 1: enter copies the box in logical pixels', '170, 60')
     await dragBox(m1, [470, 380], [680, 490], { b: Clutter.BUTTON_SECONDARY })
-    // The drawn box covers the physical pixels under both corners.
-    const s1 = m1.geometry_scale
-    const px = (v) => Math.floor(v * s1 + 1e-4)
-    const [bx, by, bw, bh] = [px(470), px(380), px(680) - px(470) + 1, px(490) - px(380) + 1]
+    const drawnBox = drawn(m1, [470, 380], [680, 490])
     await expectBoxes(
       'a right-button drag keeps the box as drawn',
       m1,
-      [
-        [500, 400, 170, 60],
-        [bx / s1, by / s1, bw / s1, bh / s1],
-      ],
-      1e-3 + 1 / s1
+      [[500, 400, 170, 60], drawnBox],
+      1e-3 + 1 / m1.geometry_scale
     )
     await expectCopy(
       'enter copies the active box',
-      `${Math.round(bw / s1)}, ${Math.round(bh / s1)}`
+      `${Math.round(drawnBox[2])}, ${Math.round(drawnBox[3])}`
     )
     await close()
     await open()
@@ -448,27 +457,75 @@ export default defineTest(async () => {
     await dragBox(m, [50, 600], [55, 605], { shift: true })
     await expectBoxes('6 px is a drag', m, [[50, 600, 6, 6]])
     await press(KEY.backspace)
+    await dragBox(m, [50, 600], [69, 600], { shift: true })
+    await expectBoxes('a thin drag is a drag', m, [[50, 600, 20, 1]])
+    await press(KEY.backspace)
+    // The limit counts logical pixels, also on a scaled monitor.
+    const m1 = monitors[1]
+    await dragBox(m1, [50, 600], [54, 604], { shift: true })
+    await delay(200)
+    if (boxes().length) throw Error('monitor 1: a shaky click draws a box')
+    await dragBox(m1, [50, 600], [56, 606], { shift: true })
+    await expectBoxes(
+      `monitor 1: a small drag @${m1.geometry_scale}`,
+      m1,
+      [drawn(m1, [50, 600], [56, 606])],
+      1e-3 + 1 / m1.geometry_scale
+    )
+    await press(KEY.backspace)
+
+    // Escape cancels a drag. A held Escape repeats, which must not close the overlay.
+    await dragBox(m, [470, 380], [680, 490])
+    const text = [500, 400, 170, 60]
+    await expectBoxes('a box before the canceled drag', m, [text])
+    await dragBox(m, [700, 600], [800, 700], { release: false })
+    if (labelActors().length !== 2) throw Error('no preview during the drag')
+    key(KEY.esc, Clutter.KeyState.PRESSED)
+    await delay(1000)
+    key(KEY.esc, Clutter.KeyState.RELEASED)
+    await delay(50)
+    if (global.stage.get_key_focus() !== overlay) throw Error('Escape in a drag closes Edgar')
+    if (labelActors().length !== 1) throw Error('Escape leaves the preview')
+    await check('crosshair back after Escape', m, 50, 750, '1280 × 800')
+    button(Clutter.ButtonState.RELEASED)
+    await delay(200)
+    await expectBoxes('a canceled drag adds no box', m, [text])
+    expectLooks('a canceled drag keeps the box active', 'active')
+    await dragBox(m, [700, 600], [800, 700], { release: false })
+    move(m.x + 701, m.y + 601)
+    await delay(50)
+    button(Clutter.ButtonState.RELEASED)
+    await delay(200)
+    await expectBoxes('a drag back to its start adds no box', m, [text])
+    expectLooks('a drag back to its start keeps the box active', 'active')
+    await press(KEY.backspace)
 
     await dragBox(m, [470, 380], [680, 490])
     await expectBoxes('a fitted box for Ctrl+Enter', m, [[500, 400, 170, 60]])
     expectLooks('before Ctrl+Enter', 'active')
-    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
-    await press(KEY.ctrl, KEY.enter)
+    await expectCopy('keypad enter copies the active box', '170, 60', KEY.kpenter)
+    await expectNoCopy('held Ctrl+Enter, Ctrl released first', async () => {
+      key(KEY.ctrl, Clutter.KeyState.PRESSED)
+      key(KEY.enter, Clutter.KeyState.PRESSED)
+      await delay(900)
+      key(KEY.ctrl, Clutter.KeyState.RELEASED)
+      await delay(200)
+      key(KEY.enter, Clutter.KeyState.RELEASED)
+      await delay(200)
+    })
     expectLooks('Ctrl+Enter locks the box', 'locked')
-    if ((await clipboard()) !== 'before') throw Error('Ctrl+Enter copies')
+    await press(KEY.backspace)
+    await dragBox(m, [470, 380], [680, 490])
+    await expectBoxes('a fitted box for Ctrl+keypad Enter', m, [text])
+    await expectNoCopy('Ctrl+keypad Enter', () => press(KEY.ctrl, KEY.kpenter))
+    expectLooks('Ctrl+keypad Enter locks the box', 'locked')
 
     // During a drag, there is no crosshair measurement to copy.
     await check('before a drag', m, 50, 750, '1280 × 800')
-    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
-    button(Clutter.ButtonState.PRESSED)
-    await delay(50)
-    move(m.x + 150, m.y + 780)
-    await delay(50)
-    await press(KEY.enter)
-    const copied = await clipboard()
+    await dragBox(m, [50, 750], [150, 780], { release: false })
+    await expectNoCopy('enter during a drag', () => press(KEY.enter))
     button(Clutter.ButtonState.RELEASED)
     await delay(200)
-    if (copied !== 'before') throw Error(`enter during a drag copied ${copied}`)
     settings.reset('tolerance')
     await close()
   }

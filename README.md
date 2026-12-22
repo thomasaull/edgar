@@ -31,6 +31,7 @@ To build and install from source, see [`docs/development.md`](docs/development.m
 | Area box around content      | Drag                                  |
 | Area box exactly as drawn    | Hold Shift while you release the drag |
 | Area box exactly as drawn    | Drag with the right button            |
+| Cancel a drag                | Escape                                |
 | Lock the box                 | Click, or Ctrl+Enter                  |
 | Remove the last box          | Backspace or Delete                   |
 | Copy the size                | Enter                                 |

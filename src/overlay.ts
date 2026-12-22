@@ -110,8 +110,14 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
     // Drag a box with the primary button. It shrinks to the content inside it, unless Shift is held
     // at the release. A drag with the secondary button keeps the box as drawn.
     // Without content, the box is empty: invisible, but a tolerance change can still fill it.
-    // A primary click without a drag locks the active box, like Ctrl+Enter.
-    let drag: { monitor: Monitor; start: [number, number]; button: number } | null = null
+    // A primary click without a drag locks the active box, like Ctrl+Enter. A drag that ends back at
+    // its start does nothing: `moved` says that it was not a click.
+    let drag: {
+      monitor: Monitor
+      start: [number, number]
+      button: number
+      moved: boolean
+    } | null = null
 
     function dragArea(stageX: number, stageY: number): Rect | null {
       if (!drag) return null
@@ -120,15 +126,24 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
       return area.width / scale < MIN_DRAG && area.height / scale < MIN_DRAG ? null : area
     }
 
+    /** Drop the drag and its preview. The boxes stay as they are. */
+    function cancelDrag(): void {
+      drag = null
+      boxes.preview(null)
+      crosshair.pause(false)
+    }
+
     async function finishDrag(stageX: number, stageY: number, fit: boolean): Promise<void> {
       if (!drag) return
-      const { monitor, button } = drag
+      const { monitor, button, moved } = drag
       const area = dragArea(stageX, stageY)
-      drag = null
       if (!area) {
-        boxes.preview(null)
-        if (button === Clutter.BUTTON_PRIMARY) boxes.lock()
-      } else if (fit) {
+        cancelDrag()
+        if (button === Clutter.BUTTON_PRIMARY && !moved) boxes.lock()
+        return
+      }
+      drag = null
+      if (fit) {
         const rect = await fitArea(monitor, area)
         if (closed) return
         boxes.keep({ monitor, rect: rect ?? area }, area, !rect)
@@ -164,7 +179,7 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
       const [x, y] = event.get_coords()
       const monitor = monitorAt(Main.layoutManager.monitors, x, y)
       if (monitor) {
-        drag = { monitor, start: pointerPixel(monitor, x, y), button }
+        drag = { monitor, start: pointerPixel(monitor, x, y), button, moved: false }
         crosshair.pause(true)
       }
       return Clutter.EVENT_STOP
@@ -173,6 +188,7 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
       const [x, y] = event.get_coords()
       if (drag) {
         const rect = dragArea(x, y)
+        if (rect) drag.moved = true
         boxes.preview(rect && { monitor: drag.monitor, rect })
       } else {
         crosshair.moveTo(x, y, !shiftHeld(event.get_state()))
@@ -189,6 +205,10 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
     })
 
     overlay.connect('key-press-event', (_actor, event) => {
+      if (drag && event.get_key_symbol() === Clutter.KEY_Escape) {
+        cancelDrag()
+        return Clutter.EVENT_STOP
+      }
       if (shouldClose(event, toggleAction)) {
         overlay.destroy()
         return Clutter.EVENT_STOP
@@ -211,6 +231,8 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
         case Clutter.KEY_ISO_Enter:
+          // A held Ctrl+Enter repeats as a plain Enter once Ctrl is up. That must not copy.
+          if (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED) break
           if (ctrlHeld(event.get_state())) boxes.lock()
           else copy()
           break
@@ -426,8 +448,10 @@ function addCrosshair(overlay: St.Widget, options: CrosshairOptions) {
 
 function shouldClose(event: Clutter.Event, toggleAction: number): boolean {
   try {
-    if (event.get_key_symbol() === Clutter.KEY_Escape) return true
+    // A held key must not close the overlay: neither the shortcut that opened it, nor the Escape that
+    // canceled a drag.
     if (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED) return false
+    if (event.get_key_symbol() === Clutter.KEY_Escape) return true
 
     // The modal grab blocks global shortcuts. Ask Mutter which action this key would trigger.
     const action = global.display.get_keybinding_action(event.get_key_code(), event.get_state())
