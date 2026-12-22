@@ -18,6 +18,8 @@ Run everything except changesets through `just` (`just --list` shows all recipes
 - `just dev`: start a nested GNOME Shell with the extension. Test only there and headless, never in the real session.
 - `pnpm changeset --<patch|minor|major> edgar -m '<text>'`: add a changeset. Do this for each change that users notice, and include it in the diff you present. Without arguments it asks questions, so always pass them.
 
+`just release` commits, pushes and publishes a release. Run it only when the user asks for a release.
+
 Recipes with a shebang need a writable `XDG_RUNTIME_DIR`. In a sandbox, prefix them with `XDG_RUNTIME_DIR=/tmp`.
 
 Use `pnpm`, not `npm`. The sandbox blocks npm's cache folder.

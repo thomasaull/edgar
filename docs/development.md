@@ -62,10 +62,16 @@ Use `patch` for fixes, `minor` for new features and `major` for changes that bre
 
 `version` in [`package.json`](../package.json) is the only place that holds Edgar's version. The release zip and the Git tag take it from there.
 
-1. Run `pnpm changeset version`. It sets the new `version` in `package.json`, moves the changesets into `CHANGELOG.md` and deletes their files. Commit the result.
-2. Run `just verify` and `just headless`.
-3. Run `just pack`. It makes a clean build and writes `build/edgar@thomasaull.de.shell-extension.zip`, with the version as `version-name` in its `metadata.json`.
-4. Install the zip with `gnome-extensions install --force`, log out and back in, and try it.
-5. Tag the commit and publish the zip: `gh release create "v$(jq -r .version package.json)" build/edgar@thomasaull.de.shell-extension.zip`.
+1. Test the current `main`: run `just headless`, then `just install`, log out and back in, and try it.
+2. Run `just release`. It shows the new version and its changes, and asks before it changes anything.
+
+After a yes, [`scripts/release.sh`](../scripts/release.sh) does the rest:
+
+- It runs `just verify`.
+- `pnpm changeset version` sets the new version and moves the changesets into `CHANGELOG.md`. The script commits that as "🔖 Release <version>".
+- `just pack` makes a clean build and writes `build/edgar@thomasaull.de.shell-extension.zip`, with the version as `version-name` in its `metadata.json`.
+- It pushes `main` and creates the GitHub release: the tag `v<version>`, the zip, and the changelog entry as notes.
+
+If a step fails after the commit, for example the push, run `just release` again. It continues with the same version. Issue #3 tracks releases from CI.
 
 The same zip goes to [extensions.gnome.org](https://extensions.gnome.org/upload/).

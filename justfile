@@ -107,6 +107,10 @@ pack: clean build
         --schema=schemas/org.gnome.shell.extensions.edgar.gschema.xml
     echo "Packed build/{{uuid}}.shell-extension.zip (version $version)"
 
+# Set the version from the changesets, commit, push and create the GitHub release (asks first; test before)
+release:
+    scripts/release.sh
+
 # Disable the extension in the real session and remove the installed copy
 uninstall:
     #!/usr/bin/env bash
