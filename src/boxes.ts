@@ -7,10 +7,13 @@ import { boxLabelPosition, formatSize, lineThickness, logicalSize, type Rect } f
 export const LABEL_STYLE =
   'background-color: #222226; color: white; padding: 4px 8px; border-radius: 6px;'
 
-// A drag shows a pale box. A finished box is a little stronger.
+// A drag shows a pale box. A finished box is a little stronger. The active box has a red label,
+// not a stronger fill, so that its content stays easy to see while the tolerance changes.
+const FINISHED = { fill: 'rgba(255, 64, 92, 0.18)', sides: 'rgb(255, 64, 92)' }
 const LOOK = {
-  preview: { fill: 'rgba(255, 64, 92, 0.1)', sides: 'rgba(255, 64, 92, 0.6)' },
-  box: { fill: 'rgba(255, 64, 92, 0.18)', sides: 'rgb(255, 64, 92)' },
+  preview: { fill: 'rgba(255, 64, 92, 0.1)', sides: 'rgba(255, 64, 92, 0.6)', label: LABEL_STYLE },
+  active: { ...FINISHED, label: `${LABEL_STYLE} background-color: #c0183a;` },
+  locked: { ...FINISHED, label: LABEL_STYLE },
 }
 
 // A new box moves to its content in about four frames.
@@ -22,7 +25,7 @@ export interface Box {
   rect: Rect
 }
 
-/** The newest box, fitted to the content of `area`. It follows tolerance changes. */
+/** The active box, fitted to the content of `area`. It follows tolerance changes. */
 export interface FittedBox {
   readonly monitor: Monitor
   readonly area: Rect
@@ -32,12 +35,13 @@ export interface FittedBox {
 function createBoxActors(layer: St.Widget) {
   const fill = new St.Widget()
   const sides = Array.from({ length: 4 }, () => new St.Widget())
-  const label = new St.Label({ style: LABEL_STYLE })
+  const label = new St.Label()
   for (const actor of [fill, ...sides, label]) layer.add_child(actor)
 
   function setLook(look: (typeof LOOK)[keyof typeof LOOK]): void {
     fill.style = `background-color: ${look.fill};`
     for (const side of sides) side.style = `background-color: ${look.sides};`
+    label.style = look.label
   }
 
   /** Show `box`, moving there over `duration` ms if it is not 0. Opacity 0 hides the box. */
@@ -89,9 +93,9 @@ function createBoxActors(layer: St.Widget) {
  * Area boxes and the box that a drag would make. The layer is part of the overlay, so the
  * captures never see it.
  *
- * The newest fitted box follows the tolerance. If a tolerance finds no content, the box becomes
- * empty: it fades out, but keeps its area, so a later tolerance can bring it back. An empty box is
- * dropped as soon as it is no longer the newest box (`settle`).
+ * A new box is active until it is locked (`lock`) or another box takes its place. If the active box
+ * was fitted, it follows the tolerance. If a tolerance finds no content, the box becomes empty: it
+ * fades out, but keeps its area, so a later tolerance can bring it back. Locking drops an empty box.
  */
 export function addBoxLayer(overlay: St.Widget) {
   const layer = new St.Widget({ name: 'edgar-boxes', width: overlay.width, height: overlay.height })
@@ -104,19 +108,20 @@ export function addBoxLayer(overlay: St.Widget) {
   }
   const boxes: Entry[] = []
   let preview: ReturnType<typeof createBoxActors> | null = null
-  // Only the newest box follows the tolerance, and only until another box takes its place.
-  let current: Entry | null = null
+  // The box that Enter copies. The tolerance keys change it too, unless it was kept as drawn.
+  let active: Entry | null = null
 
   function remove(entry: Entry): void {
     boxes.splice(boxes.indexOf(entry), 1)
     entry.actors.destroy()
-    if (entry === current) current = null
+    if (entry === active) active = null
   }
 
-  /** The newest box stops following the tolerance. If it is empty, it goes away. */
-  function settle(): void {
-    if (current?.empty) remove(current)
-    current = null
+  /** The active box keeps its size from now on. If it is empty, it goes away. */
+  function lock(): void {
+    if (active?.empty) remove(active)
+    active?.actors.setLook(LOOK.locked)
+    active = null
   }
 
   return {
@@ -134,49 +139,48 @@ export function addBoxLayer(overlay: St.Widget) {
       preview.place(box, 0)
     },
     /**
-     * Turn the preview into a box at `box`. It moves there from the dragged area. Pass the area
-     * if the box was fitted to it, so that the box can follow the tolerance. An empty box fades
-     * out; a later tolerance can still find content in its area.
+     * Turn the preview into the active box at `box`. It moves there from the dragged area. Pass
+     * the area if the box was fitted to it, so that the box can follow the tolerance. An empty box
+     * fades out; a later tolerance can still find content in its area.
      */
     keep(box: Box, area: Rect | null, empty = false): void {
-      settle()
+      lock()
       const actors = preview ?? createBoxActors(layer)
       preview = null
       actors.fill.name = 'edgar-box'
-      actors.setLook(LOOK.box)
+      actors.setLook(LOOK.active)
       actors.place(box, FIT_MS, empty ? 0 : 255)
-      const entry = { ...box, area, empty, actors }
-      boxes.push(entry)
-      if (area) current = entry
+      active = { ...box, area, empty, actors }
+      boxes.push(active)
     },
     /** The box that follows the tolerance, if any. */
     fitted(): FittedBox | null {
-      return current?.area ? { monitor: current.monitor, area: current.area } : null
+      return active?.area ? { monitor: active.monitor, area: active.area } : null
     },
     /**
      * Move the box that follows the tolerance to new content, or empty it if there is none.
      * `fitted` must still be the box that `fitted()` returns; otherwise nothing happens.
      */
     refit(fitted: FittedBox, rect: Rect | null): void {
-      if (!current || current.area !== fitted.area) return
-      current.empty = !rect
-      if (rect) current.rect = rect
-      current.actors.place(current, FIT_MS, rect ? 255 : 0)
+      if (!active || active.area !== fitted.area) return
+      active.empty = !rect
+      if (rect) active.rect = rect
+      active.actors.place(active, FIT_MS, rect ? 255 : 0)
     },
-    /** Remove the last visible box. An empty newest box goes too. */
+    /** Remove the last visible box, active or locked. An empty active box goes too. */
     removeLast(): void {
-      settle()
+      lock()
       const last = boxes.at(-1)
       if (last) remove(last)
     },
-    /** The newest visible box, if any. */
-    last(): Box | null {
-      return boxes.findLast((box) => !box.empty) ?? null
+    /** The active box, if there is one and it is visible. */
+    active(): Box | null {
+      return active && !active.empty ? active : null
     },
     /** The visible boxes on a monitor, in its physical pixels. */
     on(monitor: Monitor): Rect[] {
       return boxes.filter((box) => box.monitor === monitor && !box.empty).map((box) => box.rect)
     },
-    settle,
+    lock,
   }
 }

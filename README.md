@@ -31,15 +31,20 @@ To build and install from source, see [`docs/development.md`](docs/development.m
 | Area box around content      | Drag                                  |
 | Area box exactly as drawn    | Hold Shift while you release the drag |
 | Area box exactly as drawn    | Drag with the right button            |
+| Lock the box                 | Click, or Ctrl+Enter                  |
 | Remove the last box          | Backspace or Delete                   |
 | Copy the size                | Enter                                 |
 | Screenshot with GNOME's tool | Print, or Shift+Print for the screen  |
 
 Tolerance sets how much a pixel may differ and still count as the same surface. The levels are Zero, Low, Medium (the default) and High. Edgar remembers the last level.
 
-An area box shrinks to the content inside it. Text gives one box around the whole block, not one per letter. The newest box follows tolerance changes: it fits its area again. If a tolerance finds no content in the area, also right after the drag, the box fades out until another tolerance finds content. A new box or Backspace drops such an empty box. The crosshair stops at box sides, so you can measure from a text block to something else. Boxes stay until Edgar closes.
+An area box shrinks to the content inside it. Text gives one box around the whole block, not one per letter. A new box is active and has a red label. The active box follows tolerance changes: it fits its area again. If a tolerance finds no content in the area, also right after the drag, the box fades out until another tolerance finds content. A box kept exactly as drawn is active too, but does not follow the tolerance.
 
-Enter copies the size of the newest box as `width, height`, for example `170, 60`. Without a box, it copies the crosshair measurement.
+When the box fits, click anywhere or press Ctrl+Enter to lock it. Its label turns dark, and the box keeps its size. From then on, the tolerance changes only the crosshair. A click may move the pointer a few pixels; more than that draws a new box. Drawing another box also locks the one before. Locking drops an empty box.
+
+The crosshair stops at box sides, so you can measure from a text block to something else. Boxes stay until Edgar closes.
+
+Enter copies the size of the active box as `width, height`, for example `170, 60`. Without a visible active box, it copies the crosshair measurement.
 
 To change the shortcut, run `gsettings --schemadir ~/.local/share/gnome-shell/extensions/edgar@thomasaull.de/schemas set org.gnome.shell.extensions.edgar toggle-measure "['<Super><Alt>m']"` with the shortcut you want. From source, `just hotkey '<Super><Alt>m'` does the same.
 

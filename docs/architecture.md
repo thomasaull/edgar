@@ -19,7 +19,7 @@ Modules marked _pure_ have no `gi://` or `resource://` imports. Vitest tests the
 | `fit.ts`          | _Pure._ Shrinks a dragged area to its content.                                           |
 | `contrast.ts`     | _Pure._ Picks the line color for the pixel under the pointer.                            |
 | `tolerance.ts`    | _Pure._ The tolerance levels.                                                            |
-| `boxes.ts`        | Area boxes: drawing, animation, the newest box and empty boxes.                          |
+| `boxes.ts`        | Area boxes: drawing, animation, the active box and empty boxes.                          |
 | `osd.ts`          | The message in the middle of the screen, for example "Tolerance: Medium".                |
 
 ## The overlay
@@ -69,7 +69,7 @@ The lines are red unless the background is too close to red. `lineColor` measure
 
 ## Shift: no snapping
 
-Shift turns snapping off. While Shift is held, the crosshair crosses the whole monitor, shows no label and no end caps, and captures nothing. Shift at the release of a drag keeps the box as drawn. A drag with the right button does the same. Ctrl stays free for later shortcuts. Shift does not lock a box to a square.
+Shift turns snapping off. While Shift is held, the crosshair crosses the whole monitor, shows no label and no end caps, and captures nothing. Shift at the release of a drag keeps the box as drawn. A drag with the right button does the same. Shift does not lock a box to a square.
 
 ## Area boxes
 
@@ -78,11 +78,15 @@ A drag with the primary button makes an area box. `fitToContent` shrinks the dra
 - A new box moves from the dragged area to its content in 80 ms, about four frames. The Shell skips animations when they are off, also under software rendering.
 - The sides are drawn just outside the box, so a crosshair line that stops at a side touches it. The `W × H` label sits inside the box when it fits, else below or above it.
 - The crosshair stops at the sides of visible boxes (`clipRun`). Inside a box, content still stops the lines.
-- Enter copies `width, height` of the newest visible box, else the crosshair measurement. The plain crosshair copies nothing.
+- Enter copies `width, height` of the active box if it is visible, else the crosshair measurement. The plain crosshair copies nothing.
 
-**The newest box follows the tolerance.** It keeps its dragged area. A tolerance change captures the area again and moves the box to the new fit. Older boxes and boxes drawn without snapping stay put.
+**The active box.** Enter copies the active box, which has a red label, and the tolerance keys change it if it was fitted. A new box is active until a primary click without a drag, Ctrl+Enter or a new box locks it (`lock()`), or Backspace removes it. Without this, a tolerance that suits the next measurement would also change the box, and Enter could not copy the crosshair while a box exists. The lock is a click, not a pointer move, because an accidental move would lock a box that does not fit yet, and a locked box cannot become active again. There is one tolerance: after the lock, the crosshair keeps the level of the box. A right click without a drag does nothing; it is reserved for the context menu (issue #8).
 
-**Empty boxes.** If a tolerance finds no content in the area, also right after the drag, the box becomes empty. It fades out, and the crosshair ignores it, but a later tolerance can bring it back. An empty box goes away as soon as it stops being the newest box: when a new box is kept or Backspace removes a box (`settle()`). Dropping the box at once would be simpler, but Edgar keeps it so that stepping through tolerances (issue #2) does not lose the box.
+**Click or drag.** A press and release that cover less than 6 logical px (`MIN_DRAG`) in both directions are a click, so a hand that moves a little does not draw a tiny box. The cost: boxes smaller than that in both directions cannot be drawn. Ctrl+Enter locks the box without the pointer, so it can never draw one.
+
+**The active box follows the tolerance.** It keeps its dragged area. A tolerance change captures the area again and moves the box to the new fit. Locked boxes and boxes drawn without snapping stay put.
+
+**Empty boxes.** If a tolerance finds no content in the area, also right after the drag, the box becomes empty. It fades out, and the crosshair ignores it, but a later tolerance can bring it back. Locking an empty box removes it. Dropping the box at once would be simpler, but Edgar keeps it so that stepping through tolerances (issue #2) does not lose the box.
 
 ## OSD
 

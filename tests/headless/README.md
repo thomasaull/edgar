@@ -8,14 +8,14 @@ just headless tools 1.25      # one test, second monitor at 125 %
 just headless monitors 2 below
 ```
 
-| Test           | Monitors   | Checks                                                                           |
-| -------------- | ---------- | -------------------------------------------------------------------------------- |
-| `lifecycle.js` | one        | Shortcut, Escape, held shortcut, and `disable()` while open restore the desktop. |
-| `capture.js`   | one        | Strip capture and scan, 100 captures in a row with timings, line colors.         |
-| `popup.js`     | one        | The shortcut works over the calendar and Quick Settings menus.                   |
-| `shortcuts.js` | one        | Print and Shift+Print work over Edgar and show its lines; menu shortcuts do not. |
-| `monitors.js`  | two, scale | Guides on each monitor, physical pixel steps, a hairline, monitor edges.         |
-| `tools.js`     | two, scale | Tolerance keys and OSD, Shift, boxes, empty boxes, Enter, exit while busy.       |
+| Test           | Monitors   | Checks                                                                              |
+| -------------- | ---------- | ----------------------------------------------------------------------------------- |
+| `lifecycle.js` | one        | Shortcut, Escape, held shortcut, and `disable()` while open restore the desktop.    |
+| `capture.js`   | one        | Strip capture and scan, 100 captures in a row with timings, line colors.            |
+| `popup.js`     | one        | The shortcut works over the calendar and Quick Settings menus.                      |
+| `shortcuts.js` | one        | Print and Shift+Print work over Edgar and show its lines; menu shortcuts do not.    |
+| `monitors.js`  | two, scale | Guides on each monitor, physical pixel steps, a hairline, monitor edges.            |
+| `tools.js`     | two, scale | Tolerance keys and OSD, Shift, boxes, locking, empty boxes, Enter, exit while busy. |
 
 `run.sh` builds a test extension from the test file and `lib.js`, starts the Shell, enables the test and waits for `[TEST] PASS` or `[TEST] FAIL` in the log. A JavaScript error or an `[Edgar] Could not …` message fails the test too. Afterwards Edgar must turn off and on again. The logs are in `.dev/headless/shell.log` and `.dev/headless/bus.log`. GNOME logs errors about missing services, such as the calendar server and logind. Ignore them.
 

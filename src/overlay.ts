@@ -28,8 +28,9 @@ import { createMeasurementQueue } from './measurements.js'
 import { addOsd } from './osd.js'
 import { levelById, nextLevel, stepLevel, type ToleranceLevel } from './tolerance.js'
 
-// A drag shorter than this, in logical pixels, is a click.
-const MIN_DRAG = 3
+// A drag that covers less than this in both directions, in logical pixels, is a click. The hand can
+// move a little during a click, and a click must lock the active box, not draw a tiny one.
+const MIN_DRAG = 6
 
 function now(): number {
   return GLib.get_monotonic_time() / 1000
@@ -37,6 +38,10 @@ function now(): number {
 
 function shiftHeld(state: Clutter.ModifierType): boolean {
   return (state & Clutter.ModifierType.SHIFT_MASK) !== 0
+}
+
+function ctrlHeld(state: Clutter.ModifierType): boolean {
+  return (state & Clutter.ModifierType.CONTROL_MASK) !== 0
 }
 
 export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Widget | null {
@@ -78,7 +83,7 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
       void refitBox()
     }
 
-    // The newest box fits its content again at the new tolerance. Only the last key press counts.
+    // The active box fits its content again at the new tolerance. Only the last key press counts.
     let refits = 0
     async function refitBox(): Promise<void> {
       const fitted = boxes.fitted()
@@ -90,9 +95,9 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
       crosshair.refresh()
     }
 
-    /** Copy the newest box, or else the crosshair measurement, as `width, height`. */
+    /** Copy the active box, or else the crosshair measurement, as `width, height`. */
     function copy(): void {
-      const box = boxes.last()
+      const box = boxes.active()
       const size = box ? logicalSize(box.rect, box.monitor.geometry_scale) : crosshair.measurement()
       if (!size) return
       const text = formatSize(size, ', ')
@@ -105,6 +110,7 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
     // Drag a box with the primary button. It shrinks to the content inside it, unless Shift is held
     // at the release. A drag with the secondary button keeps the box as drawn.
     // Without content, the box is empty: invisible, but a tolerance change can still fill it.
+    // A primary click without a drag locks the active box, like Ctrl+Enter.
     let drag: { monitor: Monitor; start: [number, number]; button: number } | null = null
 
     function dragArea(stageX: number, stageY: number): Rect | null {
@@ -116,11 +122,12 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
 
     async function finishDrag(stageX: number, stageY: number, fit: boolean): Promise<void> {
       if (!drag) return
-      const { monitor } = drag
+      const { monitor, button } = drag
       const area = dragArea(stageX, stageY)
       drag = null
       if (!area) {
         boxes.preview(null)
+        if (button === Clutter.BUTTON_PRIMARY) boxes.lock()
       } else if (fit) {
         const rect = await fitArea(monitor, area)
         if (closed) return
@@ -204,7 +211,8 @@ export function openOverlay(toggleAction: number, settings: Gio.Settings): St.Wi
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
         case Clutter.KEY_ISO_Enter:
-          copy()
+          if (ctrlHeld(event.get_state())) boxes.lock()
+          else copy()
           break
         case Clutter.KEY_BackSpace:
         case Clutter.KEY_Delete:
@@ -407,6 +415,7 @@ function addCrosshair(overlay: St.Widget, options: CrosshairOptions) {
       paused = on
       if (on) {
         guides.hide()
+        measured = null
       } else {
         const [x, y] = global.get_pointer()
         request(x, y)

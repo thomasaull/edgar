@@ -1,5 +1,6 @@
 // The measuring tools: tolerance keys and the OSD, the plain crosshair while Shift is held, area
-// boxes (fit, empty, follow the tolerance), Enter to copy, and a clean exit while a box still moves.
+// boxes (fit, empty, follow the tolerance, lock with a click or Ctrl+Enter), Enter to copy, and a
+// clean exit while a box still moves.
 // Run with a scale, for example `tests/headless/run.sh tools 1.25`. EDGAR_TEST_STAGES=boxes,refit
 // runs only some stages.
 
@@ -23,7 +24,7 @@ import {
 } from './lib.js'
 
 const STAGES = (
-  GLib.getenv('EDGAR_TEST_STAGES') ?? 'tolerance,crosshair,boxes,refit,teardown'
+  GLib.getenv('EDGAR_TEST_STAGES') ?? 'tolerance,crosshair,boxes,refit,lock,teardown'
 ).split(',')
 
 const clipboard = () =>
@@ -96,11 +97,11 @@ export default defineTest(async () => {
     layer()
       .get_children()
       .filter((c) => c.name === 'edgar-box')
-  const boxLabels = () =>
+  const labelActors = () =>
     layer()
       .get_children()
       .filter((c) => c instanceof St.Label)
-      .map((c) => c.text)
+  const boxLabels = () => labelActors().map((c) => c.text)
 
   async function expectCopy(name, expected) {
     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
@@ -128,6 +129,14 @@ export default defineTest(async () => {
     button(Clutter.ButtonState.RELEASED, b)
     await delay(50)
     if (shift) key(KEY.shift, Clutter.KeyState.RELEASED)
+  }
+  async function click(mon, x, y, b = Clutter.BUTTON_PRIMARY) {
+    move(mon.x + x, mon.y + y)
+    await delay(50)
+    button(Clutter.ButtonState.PRESSED, b)
+    await delay(50)
+    button(Clutter.ButtonState.RELEASED, b)
+    await delay(200)
   }
   /** The visible boxes on `mon`, relative to it, must match `expected` within `slack`. */
   async function expectBoxes(name, mon, expected, slack = 1e-3) {
@@ -282,12 +291,7 @@ export default defineTest(async () => {
 
     await dragBox(m, [470, 380], [680, 490], { shift: true })
     await expectBoxes('shift keeps the box as drawn', m, [[470, 380, 211, 111]])
-    move(m.x + 300, m.y + 600)
-    await delay(50)
-    button(Clutter.ButtonState.PRESSED)
-    await delay(50)
-    button(Clutter.ButtonState.RELEASED)
-    await delay(200)
+    await click(m, 300, 600)
     await expectBoxes('a click adds no box', m, [[470, 380, 211, 111]])
     await check('crosshair back after the click', m, 300, 600, '1280 × 500')
     await dragBox(m, [900, 600], [1000, 700])
@@ -323,7 +327,7 @@ export default defineTest(async () => {
       1e-3 + 1 / s1
     )
     await expectCopy(
-      'enter copies the newest box',
+      'enter copies the active box',
       `${Math.round(bw / s1)}, ${Math.round(bh / s1)}`
     )
     await close()
@@ -354,7 +358,7 @@ export default defineTest(async () => {
     await dragBox(m, [880, 80], [1020, 170])
     await expectBoxes('low: a second box fits the empty card', m, [A, B])
     await press(KEY.equal)
-    await expectBoxes('medium finds nothing: the newest box fades out', m, [A])
+    await expectBoxes('medium finds nothing: the active box fades out', m, [A])
     count(2)
     await check('the crosshair ignores the empty box', m, 950, 400, '610 × 800')
     await press(KEY.minus)
@@ -366,7 +370,7 @@ export default defineTest(async () => {
     count(2)
     await press(KEY.minus)
     await delay(200)
-    await expectBoxes('older boxes and Shift boxes do not follow the tolerance', m, [A, C])
+    await expectBoxes('locked boxes and Shift boxes do not follow the tolerance', m, [A, C])
     await dragBox(m, [880, 80], [1020, 170])
     await press(KEY.equal)
     await expectBoxes('another empty box', m, [A, C])
@@ -383,6 +387,88 @@ export default defineTest(async () => {
     count(2)
     await press(KEY.minus)
     await expectBoxes('low: the empty new box finds the card', m, [A, B])
+    settings.reset('tolerance')
+    await close()
+  }
+
+  if (STAGES.includes('lock')) {
+    settings.set_string('tolerance', 'low')
+    await open()
+    const card = [100, 100, 300, 200]
+    const labelStyles = () => labelActors().map((c) => c.style)
+    await dragBox(m, [80, 80], [420, 320])
+    await expectBoxes('the active box fits the card', m, [card])
+    await delay(200)
+    const [activeStyle] = labelStyles()
+    await shot('active', m.x + 50, m.y + 50, 400, 300)
+    await click(m, 50, 600, Clutter.BUTTON_SECONDARY)
+    if (labelStyles()[0] !== activeStyle) throw Error('a right click locks the box')
+    await click(m, 50, 200)
+    const [lockedStyle] = labelStyles()
+    if (lockedStyle === activeStyle) throw Error('a locked box looks like an active one')
+    const expectLooks = (name, ...expected) => {
+      const got = labelStyles().map((style) => (style === activeStyle ? 'active' : 'locked'))
+      if (got.join() !== expected.join())
+        throw Error(`${name}: ${got.join()}, expected ${expected.join()}`)
+    }
+    await shot('locked', m.x + 50, m.y + 50, 400, 300)
+    await check('locked: the crosshair measures', m, 50, 600, '1280 × 800')
+    await expectCopy('locked: enter copies the crosshair', '1280, 800')
+    await check('low: the second card stops the line', m, 850, 125, '500 × 800')
+    await press(KEY.equal)
+    await check('medium: the crosshair follows', m, undefined, undefined, '880 × 800')
+    await delay(200)
+    await expectBoxes('medium: the locked box keeps its size', m, [card])
+    await dragBox(m, [880, 80], [1020, 170])
+    await delay(200)
+    if (boxes().length !== 2) throw Error('expected a locked and an empty box')
+    await expectCopy('an empty active box: enter copies the crosshair', '880, 800')
+    await click(m, 850, 600)
+    if (boxes().length !== 1) throw Error('a click does not drop the empty box')
+    await dragBox(m, [470, 380], [680, 490])
+    await expectBoxes('a new box is active', m, [card, [500, 400, 170, 60]])
+    await expectCopy('a new box: enter copies it', '170, 60')
+    await dragBox(m, [900, 600], [1000, 700], { shift: true })
+    await delay(200)
+    expectLooks('a new box locks the one before', 'locked', 'locked', 'active')
+    await expectCopy('enter copies a box kept as drawn', '101, 101')
+
+    // A click with a hand that moves a little: 5 px covered in both directions.
+    const count = boxes().length
+    await dragBox(m, [50, 600], [54, 604])
+    await delay(200)
+    if (boxes().length !== count) throw Error('a shaky click draws a box')
+    expectLooks('a shaky click locks a box kept as drawn', 'locked', 'locked', 'locked')
+    await check('crosshair back after the shaky click', m, 50, 750, '1280 × 800')
+    await expectCopy('a locked box kept as drawn: enter copies the crosshair', '1280, 800')
+    await press(KEY.backspace)
+    await press(KEY.backspace)
+    await press(KEY.backspace)
+    await expectBoxes('backspace also removes locked boxes', m, [])
+    await dragBox(m, [50, 600], [55, 605], { shift: true })
+    await expectBoxes('6 px is a drag', m, [[50, 600, 6, 6]])
+    await press(KEY.backspace)
+
+    await dragBox(m, [470, 380], [680, 490])
+    await expectBoxes('a fitted box for Ctrl+Enter', m, [[500, 400, 170, 60]])
+    expectLooks('before Ctrl+Enter', 'active')
+    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
+    await press(KEY.ctrl, KEY.enter)
+    expectLooks('Ctrl+Enter locks the box', 'locked')
+    if ((await clipboard()) !== 'before') throw Error('Ctrl+Enter copies')
+
+    // During a drag, there is no crosshair measurement to copy.
+    await check('before a drag', m, 50, 750, '1280 × 800')
+    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'before')
+    button(Clutter.ButtonState.PRESSED)
+    await delay(50)
+    move(m.x + 150, m.y + 780)
+    await delay(50)
+    await press(KEY.enter)
+    const copied = await clipboard()
+    button(Clutter.ButtonState.RELEASED)
+    await delay(200)
+    if (copied !== 'before') throw Error(`enter during a drag copied ${copied}`)
     settings.reset('tolerance')
     await close()
   }

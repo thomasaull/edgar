@@ -18,6 +18,7 @@ export const KEY = {
   backspace: 14,
   t: 20,
   enter: 28,
+  ctrl: 29,
   a: 30,
   s: 31,
   f: 33,
