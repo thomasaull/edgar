@@ -46,11 +46,23 @@ By default the devkit resizes its monitors to its window and uses the host's sca
 
 In the devkit, the cursor can be one pixel off from the lines. See "Pixels and scaling" in [`architecture.md`](architecture.md).
 
+## Changesets
+
+Each change that users notice gets a changeset: a small file in [`.changeset/`](../.changeset/) with the version bump and a line for the changelog. Commit it with the change. Refactorings, tests and docs need none.
+
+```bash
+pnpm changeset                                    # asks for the bump and the text
+pnpm changeset --minor edgar -m 'Add a grid'      # the same without questions
+pnpm changeset status                             # show the changesets since the last release
+```
+
+Use `patch` for fixes, `minor` for new features and `major` for changes that break how people use Edgar.
+
 ## Release
 
 `version` in [`package.json`](../package.json) is the only place that holds Edgar's version. The release zip and the Git tag take it from there.
 
-1. Set the new `version` in `package.json` and commit.
+1. Run `pnpm changeset version`. It sets the new `version` in `package.json`, moves the changesets into `CHANGELOG.md` and deletes their files. Commit the result.
 2. Run `just verify` and `just headless`.
 3. Run `just pack`. It makes a clean build and writes `build/edgar@thomasaull.de.shell-extension.zip`, with the version as `version-name` in its `metadata.json`.
 4. Install the zip with `gnome-extensions install --force`, log out and back in, and try it.

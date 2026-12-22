@@ -6,7 +6,7 @@ Edgar is a personal GNOME Shell extension, written in TypeScript, that measures 
 
 ## Commands
 
-Run everything through `just` (`just --list` shows all recipes):
+Run everything except changesets through `just` (`just --list` shows all recipes):
 
 - `just check`: type-check with `tsc`, test files included.
 - `just lint` / `just lint-fix`: Oxlint, with type-aware rules.
@@ -16,6 +16,7 @@ Run everything through `just` (`just --list` shows all recipes):
 - `just build`: compile `src/` into `dist/`, the loadable extension.
 - `just headless [test] [scale]`: GNOME Shell tests in a private headless Shell (`tests/headless/`). Run them before you present a diff that changes `src/`.
 - `just dev`: start a nested GNOME Shell with the extension. Test only there and headless, never in the real session.
+- `pnpm changeset --<patch|minor|major> edgar -m '<text>'`: add a changeset. Do this for each change that users notice, and include it in the diff you present. Without arguments it asks questions, so always pass them.
 
 Recipes with a shebang need a writable `XDG_RUNTIME_DIR`. In a sandbox, prefix them with `XDG_RUNTIME_DIR=/tmp`.
 
